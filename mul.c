@@ -22,6 +22,50 @@ int is_mul(int M, int N, int A[N][M], int B[M][N], int C[N][N]);
 char mul_submit_desc[] = "Multiply submission";
 void mul_submit(int M, int N, int A[N][M], int B[M][N], int C[N][N])
 {
+    int i0, j0, i, j, k;
+    int av[8], bv[8];
+
+    /*
+     * 32 x 32: 8 x 8 rank-1 updates.
+     *
+     * Fix an 8 x 8 C block.  For each k, load the eight A column values
+     * and the eight B row values, then add their outer product to C.
+     * The C block is only 8 cache lines; A is 8 lines and B is 1 line,
+     * so the whole working set fits in the 32-line cache and the C
+     * block stays resident while all 64 products are accumulated.
+     * av[] and bv[] use exactly 16 int local slots.
+     */
+    if (M == 32 && N == 32) {
+        for (i0 = 0; i0 < 32; i0 += 8) {
+            for (j0 = 0; j0 < 32; j0 += 8) {
+                for (i = 0; i < 8; i++)
+                    for (j = 0; j < 8; j++)
+                        C[i0 + i][j0 + j] = 0;
+
+                for (k = 0; k < 32; k++) {
+                    for (i = 0; i < 8; i++)
+                        av[i] = A[i0 + i][k];
+                    for (j = 0; j < 8; j++)
+                        bv[j] = B[k][j0 + j];
+
+                    for (i = 0; i < 8; i++)
+                        for (j = 0; j < 8; j++)
+                            C[i0 + i][j0 + j] += av[i] * bv[j];
+                }
+            }
+        }
+        return;
+    }
+
+    /* Generic fallback for other dimensions. */
+    for (i = 0; i < N; i++)
+        for (j = 0; j < N; j++)
+            C[i][j] = 0;
+
+    for (i = 0; i < N; i++)
+        for (j = 0; j < N; j++)
+            for (k = 0; k < M; k++)
+                C[i][j] += A[i][k] * B[k][j];
 }
 
 /*
